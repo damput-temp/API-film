@@ -99,16 +99,15 @@ app.post("/reviews", (req, res) => {
   });
 });
 
-app.put('/reviews/:film_id/:comment_id', (req, res) => {
-  const { rating, comment } = req.body || {};
-  if (!rating || !comment) {
+app.put('/reviews/:id', (req, res) => {
+  const { film_id, rating, comment } = req.body || {};
+  if (!film_id || !rating || !comment) {
     return res.status(404).json({
       message_error: "data yang dikirim belum lengkap!"
     });
   }
 
-  const film_id = req.params.film_id;
-  const comment_id = Number(req.params.comment_id);
+  const comment_id = Number(req.params.id);
   if (!film_id || !comment_id) {
     return res.status(404).json({
       message_error: "data tidak ditemukan!"
@@ -148,14 +147,21 @@ app.put('/reviews/:film_id/:comment_id', (req, res) => {
   });
 });
 
-app.delete("/reviews/:film_id/:comment_id", (req, res) => {
-  const film_id = req.params.film_id;
-  const comment_id = Number(req.params.comment_id);
-  if (!film_id || !comment_id) {
+app.delete("/reviews/:id", (req, res) => {
+  const { film_id } = req.body || {};
+  if (!film_id) {
+    return res.status(404).json({
+      message_error: "data yang dikirim belum lengkap!"
+    });
+  } 
+  
+  const comment_id = Number(req.params.id);
+  if (!comment_id) {
     return res.status(404).json({
       message_error: "data tidak ditemukan!"
     });
   }
+
   // mencari data film yang review-nya mau di update
   const findFilm = films.find(f => f.film_id === film_id);
   if (!findFilm) {
