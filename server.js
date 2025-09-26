@@ -1,193 +1,186 @@
-// server.js
-
-// Import modul yang dibutuhkan
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const db = require('./database.js');
 
 const app = express();
-const port = 3300; // Port yang akan digunakan
+const PORT = process.env.PORT || 3200;
 
 app.use(cors());
 app.use(express.json());
 
-let idSequence = 1;
+// Endpoint DIRECTORS CRUD
+// Get all directors
+app.get('/directors', (req, res) => {
+  const sql = "SELECT * FROM directors ORDER BY name ASC";
+  db.all(sql, [], (err, rows) => {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    res.json(rows);
+  });
+});
 
-// Basis data sementara untuk ulasan
-let reviews = [
-  {
-    id: 1,
-    film_id: "2baf70d1-42bb-4437-b551-e5fed5a87abe", // Spirited Away
-    user: "Andi",
-    rating: 5,
-    comment: "Film animasi terbaik sepanjang masa!"
+// Get director by ID
+app.get('/directors/:id', (req, res) => {
+  const sql = "SELECT * FROM directors WHERE id = ?";
+  db.get(sql, [req.params.id], (err, row) => {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    if (!row) {
+      return res.status(404).json({ error: 'Sutradara tidak ditemukan' });
+    }
+    res.json(row);
+  });
+});
+
+// Add new director
+app.post('/directors', (req, res) => {
+  const { name } = req.body;
+  if (!name) {
+    return res.status(400).json({ error: 'name wajib diisi' });
   }
-];
+  const sql = "INSERT INTO directors (name) VALUES (?)";
+  db.run(sql, [name], function (err) {
+    if (err) {
+      if (err.message.includes('UNIQUE')) {
+        return res.status(409).json({ error: 'Nama sutradara sudah ada' });
+      }
+      return res.status(500).json({ error: err.message });
+    }
+    res.status(201).json({ id: this.lastID, name });
+  });
+});
 
-let films = [];
-
-async function fetchAPI() {
-  try {
-    const response = await fetch("https://ghibliapi.dev/films");
-    const dataFilms = await response.json();
-
-    const pushDataFilms = dataFilms.map(film => {
-      return {
-        film_id: film.id,
-        title: film.title,
-        original_title: film.original_title,
-        original_title_romanised: film.original_title_romanised,
-        image: film.image,
-        description: film.description,
-        director: film.director,
-        producer: film.producer,
-        release_date: film.release_date,
-        running_time: film.running_time,
-        rt_score: film.rt_score,
-        reviews: []
-      };
-    });
-
-    films.push(...pushDataFilms);
-    console.log("berhasil memasukkan data film!");
-  } catch (error) {
-
+// Update director
+app.put('/directors/:id', (req, res) => {
+  const { name } = req.body;
+  if (!name) {
+    return res.status(400).json({ error: 'name wajib diisi' });
   }
-}
+  const sql = "UPDATE directors SET name = ? WHERE id = ?";
+  db.run(sql, [name, req.params.id], function (err) {
+    if (err) {
+      if (err.message.includes('UNIQUE')) {
+        return res.status(409).json({ error: 'Nama sutradara sudah ada' });
+      }
+      return res.status(500).json({ error: err.message });
+    }
+    if (this.changes === 0) {
+      return res.status(404).json({ error: 'Sutradara tidak ditemukan' });
+    }
+    res.json({ id: Number(req.params.id), name });
+  });
+});
 
-fetchAPI();
+// Delete director
+app.delete('/directors/:id', (req, res) => {
+  const sql = "DELETE FROM directors WHERE id = ?";
+  db.run(sql, [req.params.id], function (err) {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    if (this.changes === 0) {
+      return res.status(404).json({ error: 'Sutradara tidak ditemukan' });
+    }
+    res.status(204).send();
+  });
+});
 
-// --- Endpoint lainnya akan ditambahkan di sini ---
-// Contoh: Endpoint status
+// Status endpoint
 app.get('/status', (req, res) => {
-  res.json({ status: 'Server berjalan dengan baik!', data_film: films });
+  res.json({ ok: true, service: 'film-api' });
 });
 
-// Contoh: Endpoint untuk mendapatkan semua ulasan
-app.get('/reviews', (req, res) => {
-  let allReviews = films.flatMap(film => film.reviews)
-  res.json(allReviews);
-});
-
-// Contoh: Endpoint untuk mendapatkan ulasan berdasarkan film_id
-app.get('/reviews/:film_id', (req, res) => {
-  const film_id = req.params.film_id;
-  const filmReviews = films.find(film => film.film_id === film_id);
-  res.json(filmReviews.reviews);
-});
-
-// POST tambah review baru
-app.post("/reviews", (req, res) => {
-  const { film_id, user, rating, comment } = req.body || {};
-  if (!film_id || !user || !rating || !comment) {
-    return res.status(400).json({ message: "Semua field harus diisi." });
-  }
-
-  const findFilm = films.find(f => f.film_id == film_id);
-
-  const newReview = {
-    comment_id: idSequence++,
-    film_id: film_id,
-    user: user,
-    rating: rating,
-    comment: comment
-  };
-
-  findFilm.reviews.push(newReview);
-  res.status(201).json({
-    newReview: newReview,
-    dataFilm: findFilm
+// Get all movies
+app.get('/movies', (req, res) => {
+  const sql = "SELECT * FROM movies ORDER BY title ASC";
+  db.all(sql, [], (err, rows) => {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    res.json(rows);
   });
 });
 
-app.put('/reviews/:id', (req, res) => {
-  const { film_id, rating, comment } = req.body || {};
-  if (!film_id || !rating || !comment) {
-    return res.status(404).json({
-      message_error: "data yang dikirim belum lengkap!"
-    });
-  }
-
-  const comment_id = Number(req.params.id);
-  if (!film_id || !comment_id) {
-    return res.status(404).json({
-      message_error: "data tidak ditemukan!"
-    });
-  }
-  // mencari data film yang review-nya mau di update
-  const findFilm = films.find(f => f.film_id === film_id);
-  if (!findFilm) {
-    return res.status(404).json({
-      message_error: "data film tidak ditemukan!"
-    });
-  }
-
-  // mencari lokasi data review yang mau di update
-  const findIndexReview = findFilm.reviews.findIndex(r => r.comment_id == comment_id);
-
-  if (findIndexReview === -1) {
-    return res.status(404).json({
-      message_error: "data review tidak ditemukan!"
-    });
-  }
-
-  const updateReview = {
-    comment_id: comment_id,
-    film_id: film_id,
-    user: findFilm.reviews[findIndexReview].user,
-    rating: rating,
-    comment: comment
-  };
-
-  findFilm.reviews[findIndexReview] = updateReview;
-
-  return res.status(200).json({
-    message_success: "review telah di update!",
-    data_update: updateReview,
-    isi_setelah_update: findFilm.reviews
+// Get movie by ID
+app.get('/movies/:id', (req, res) => {
+  const sql = "SELECT * FROM movies WHERE id = ?";
+  db.get(sql, [req.params.id], (err, row) => {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    if (!row) {
+      return res.status(404).json({ error: 'Film tidak ditemukan' });
+    }
+    res.json(row);
   });
 });
 
-app.delete("/reviews/:id", (req, res) => {
-  const { film_id } = req.body || {};
-  if (!film_id) {
-    return res.status(404).json({
-      message_error: "data yang dikirim belum lengkap!"
-    });
-  } 
-  
-  const comment_id = Number(req.params.id);
-  if (!comment_id) {
-    return res.status(404).json({
-      message_error: "data tidak ditemukan!"
-    });
+// Add new movie
+app.post('/movies', (req, res) => {
+  const { title, director, year } = req.body;
+
+  if (!title || !director || !year) {
+    return res.status(400).json({ error: 'title, director, year wajib diisi' });
   }
 
-  // mencari data film yang review-nya mau di update
-  const findFilm = films.find(f => f.film_id === film_id);
-  if (!findFilm) {
-    return res.status(404).json({
-      message_error: "data film tidak ditemukan!"
+  const sql = "INSERT INTO movies (title, director, year) VALUES (?,?,?)";
+  db.run(sql, [title, director, year], function (err) {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    res.status(201).json({
+      id: this.lastID,
+      title,
+      director,
+      year,
     });
-  }
-
-  // mencari lokasi data review yang mau di update
-  const findIndexReview = findFilm.reviews.findIndex(r => r.comment_id == comment_id);
-
-  if (findIndexReview === -1) {
-    return res.status(404).json({
-      message_error: "data review tidak ditemukan!"
-    });
-  }
-
-  findFilm.reviews.splice(findIndexReview, 1);
-  res.status(200).json({
-    message_success: "data berhasil di hapus!",
-    isi_setelah_hapus: findFilm
   });
-
 });
 
-// Mulai server
-app.listen(port, () => {
-  console.log(`Server berjalan di http://localhost:${port}`);
+// Update movie
+app.put('/movies/:id', (req, res) => {
+  const { title, director, year } = req.body;
+  const sql = "UPDATE movies SET title = ?, director = ?, year = ? WHERE id = ?";
+
+  db.run(sql, [title, director, year, req.params.id], function (err) {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    if (this.changes === 0) {
+      return res.status(404).json({ error: 'Film tidak ditemukan' });
+    }
+    res.json({
+      id: Number(req.params.id),
+      title,
+      director,
+      year,
+    });
+  });
+});
+
+// Delete movie
+app.delete('/movies/:id', (req, res) => {
+  const sql = "DELETE FROM movies WHERE id = ?";
+  db.run(sql, [req.params.id], function (err) {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+    if (this.changes === 0) {
+      return res.status(404).json({ error: 'Film tidak ditemukan' });
+    }
+    res.status(204).send();
+  });
+});
+
+// Catch-all route (404)
+app.use((req, res) => {
+  res.status(404).json({ error: 'Rute tidak ditemukan' });
+});
+
+// Start server
+app.listen(PORT, () => {
+  console.log(`Server aktif di http://localhost:${PORT}`);
 });
